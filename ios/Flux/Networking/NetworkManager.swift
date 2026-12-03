@@ -14,7 +14,7 @@ enum APIError: LocalizedError, Equatable {
         case .invalidURL: return "Неверный адрес сервера"
         case .unauthorized: return "Требуется авторизация"
         case .sessionExpired: return "Сессия истекла, войдите снова"
-        case .transport: return "Нет соединения с сервером"
+        case .transport(let address): return "Нет соединения с сервером \(address)"
         case .decoding: return "Некорректный ответ сервера"
         case .server(let code, _):
             switch code {
@@ -153,7 +153,7 @@ final class NetworkManager {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw APIError.transport(error.localizedDescription)
+            throw APIError.transport(baseURL.absoluteString)
         }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

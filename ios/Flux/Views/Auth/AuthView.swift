@@ -22,12 +22,17 @@ struct AuthView: View {
     @State private var code = ""
     @State private var generatedCode = ""
     @State private var isBusy = false
+    @State private var showServer = false
+    @AppStorage(NetworkManager.baseURLDefaultsKey) private var apiBase = ""
     @FocusState private var focus: Field?
 
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                box
+                VStack(spacing: 16) {
+                    box
+                    serverButton
+                }
                     .frame(maxWidth: FluxSize.authMaxWidth)
                     .padding(FluxSpacing.authContainerPadding)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height)
@@ -37,6 +42,23 @@ struct AuthView: View {
         }
         .background(FluxColors.Auth.background.ignoresSafeArea())
         .environment(\.colorScheme, .light)
+        .sheet(isPresented: $showServer) {
+            ServerSettingsSheet(apiBase: $apiBase)
+                .presentationDetents([.medium])
+        }
+    }
+
+    /// Адрес server.js (до входа в аккаунт). Тот же ключ, что в «Продвинутых настройках».
+    private var serverButton: some View {
+        Button { showServer = true } label: {
+            Text("Сервер: \(NetworkManager.shared.baseURL.absoluteString)")
+                .font(FluxFont.formText)
+                .foregroundStyle(FluxColors.white.opacity(0.85))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .buttonStyle(.plain)
+        .id(apiBase)
     }
 
     // MARK: Box
@@ -351,5 +373,60 @@ private struct CodeBoxes: View {
         }
         .frame(height: FluxSize.codeInputHeight)
         .animation(.spring(response: 0.3, dampingFraction: 0.9), value: code)
+    }
+}
+
+// MARK: - Адрес сервера
+
+private struct ServerSettingsSheet: View {
+    @Binding var apiBase: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var status: String?
+    @State private var isChecking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Адрес сервера")
+                .font(FluxFont.formTitle)
+                .foregroundStyle(FluxColors.Auth.heading)
+                .padding(.bottom, FluxSpacing.h2Bottom)
+            Text("Укажите адрес, где запущен server.js. Например http://192.168.1.10:3000 или https://your-app.onrender.com")
+                .font(FluxFont.formText)
+                .foregroundStyle(FluxColors.Auth.body)
+                .padding(.bottom, FluxSpacing.pBottom)
+            AuthField(label: "URL", placeholder: "http://192.168.1.10:3000", text: $draft, isFocused: true)
+                .keyboardType(.URL)
+            if let status {
+                Text(status)
+                    .font(FluxFont.formText)
+                    .foregroundStyle(FluxColors.Auth.body)
+            }
+            PrimaryAuthButton(title: "Сохранить и проверить", isBusy: isChecking, action: save)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, FluxSpacing.authBoxPaddingV)
+        .padding(.horizontal, FluxSpacing.authBoxPaddingH)
+        .background(FluxColors.Auth.box.ignoresSafeArea())
+        .environment(\.colorScheme, .light)
+        .onAppear { draft = apiBase.isEmpty ? NetworkManager.shared.baseURL.absoluteString : apiBase }
+    }
+
+    private func save() {
+        var value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        while value.hasSuffix("/") { value.removeLast() }
+        if !value.isEmpty, !value.lowercased().hasPrefix("http") { value = "http://" + value }
+        apiBase = value
+        draft = value
+        isChecking = true
+        Task {
+            let ok = await NetworkManager.shared.health()
+            isChecking = false
+            if ok {
+                dismiss()
+            } else {
+                status = "Сервер не отвечает по адресу \(NetworkManager.shared.baseURL.absoluteString)"
+            }
+        }
     }
 }
