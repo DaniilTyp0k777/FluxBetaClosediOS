@@ -1,0 +1,57 @@
+name: Build iOS (unsigned IPA)
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/build.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      FLUX_API_BASE_URL: ${{ vars.FLUX_API_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Flux.xcodeproj -scheme Flux -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            FLUX_API_BASE_URL="${FLUX_API_BASE_URL:-http://localhost:3000}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/Flux.app"
+          test -d "$APP_PATH" || { echo "Flux.app not found"; exit 1; }
+          rm -rf Payload FluxBeta-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry FluxBeta-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FluxBeta-unsigned-ipa
+          path: ios/FluxBeta-unsigned.ipa
+          if-no-files-found: error
