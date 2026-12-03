@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flux Web - Sign In</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-box">
+            <div class="logo">
+                <svg class="flux-logo" width="40" height="40" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="fxg" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#38BDF8"/>
+                            <stop offset="0.55" stop-color="#7C3AED"/>
+                            <stop offset="1" stop-color="#F97316"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M32 6l8.2 16.6 18.3 2.7-13.3 13 3.1 18.2L32 48.4 15.7 56.5l3.1-18.2L5.5 25.3l18.3-2.7L32 6z" fill="url(#fxg)"/>
+                </svg>
+                <h1 data-i18n="brand">Flux</h1>
+            </div>
+            
+            <!-- Sign In Form -->
+            <div class="form-container" id="signin-form">
+                <h2 data-i18n="sign_in_title">Sign in to Flux</h2>
+                <p data-i18n="sign_in_hint">Please enter your email.</p>
+                
+                <div class="form-group">
+                    <label for="email" data-i18n="email_label">Email</label>
+                    <input type="email" id="email" data-i18n-placeholder="email_placeholder" placeholder="Email" autocomplete="email" required>
+                </div>
+                
+                <button type="submit" class="btn-primary" data-i18n="next" onclick="sendCode()">Next</button>
+                
+                <p class="switch-form">
+                    <span data-i18n="dont_have_account">Don't have an account?</span>
+                    <a href="#" data-i18n="sign_up" onclick="showSignUp()">Sign up</a>
+                </p>
+            </div>
+            
+            <!-- Sign Up Form (Hidden by default) -->
+            <div class="form-container" id="signup-form" style="display: none;">
+                <h2 data-i18n="create_account_title">Create your account</h2>
+                <p data-i18n="create_account_hint">Please enter your details to sign up.</p>
+                
+                <div class="form-group">
+                    <label for="signup-name" data-i18n="full_name_label">Full Name</label>
+                    <input type="text" id="signup-name" placeholder="John Doe" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="signup-email" data-i18n="email_label">Email</label>
+                    <input type="email" id="signup-email" data-i18n-placeholder="email_placeholder" placeholder="Email" autocomplete="email" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="signup-username" data-i18n="username_label">Username</label>
+                    <input type="text" id="signup-username" placeholder="username" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="signup-password" data-i18n="password_label">Password</label>
+                    <input type="password" id="signup-password" data-i18n-placeholder="create_password_placeholder" placeholder="Create a password" required>
+                </div>
+                
+                <button type="submit" class="btn-primary" data-i18n="sign_up" onclick="signUp()">Sign Up</button>
+                
+                <p class="switch-form">
+                    <span data-i18n="already_have_account">Already have an account?</span>
+                    <a href="#" data-i18n="sign_in" onclick="showSignIn()">Sign in</a>
+                </p>
+            </div>
+            
+            <!-- Verification Code Form (Initially hidden) -->
+            <div class="form-container" id="verification-form" style="display: none;">
+                <h2 data-i18n="verification_title">Verification</h2>
+                <p data-i18n="verification_hint">We've sent a code to your email. Please enter it below.</p>
+
+                <div class="test-code" id="test-code" style="display: none;"></div>
+                
+                <div class="verification-code">
+                    <input type="text" maxlength="1" pattern="\d" class="code-input">
+                    <input type="text" maxlength="1" pattern="\d" class="code-input">
+                    <input type="text" maxlength="1" pattern="\d" class="code-input">
+                    <input type="text" maxlength="1" pattern="\d" class="code-input">
+                    <input type="text" maxlength="1" pattern="\d" class="code-input">
+                </div>
+                
+                <p class="resend-code">
+                    <span data-i18n="didnt_receive_code">Didn't receive the code?</span>
+                    <a href="#" data-i18n="resend_code" onclick="resendCode()">Resend code</a>
+                </p>
+                
+                <button type="submit" class="btn-primary" data-i18n="verify" onclick="verifyCode()">Verify</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        window.API_BASE = localStorage.getItem('tg_api_base') || '';
+    </script>
+    <script type="module">
+      // Import the functions you need from the SDKs you need
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+      import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-analytics.js";
+      import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+      import {
+        getFirestore,
+        doc,
+        setDoc,
+        serverTimestamp,
+        collection,
+        query,
+        where,
+        getDocs
+      } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
+      // TODO: Add SDKs for Firebase products that you want to use
+      // https://firebase.google.com/docs/web/setup#available-libraries
+
+      // Your web app's Firebase configuration
+      // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+      const firebaseConfig = {
+        apiKey: "AIzaSyDFzJMz6uPz7wA14Wf0lG0IHWyGOBu0Vp0",
+        authDomain: "flux-43bba.firebaseapp.com",
+        projectId: "flux-43bba",
+        storageBucket: "flux-43bba.firebasestorage.app",
+        messagingSenderId: "24566399190",
+        appId: "1:24566399190:web:2117808cce19263aeb8977",
+        measurementId: "G-P94K21RBTD"
+      };
+
+      // Initialize Firebase
+      const app = initializeApp(firebaseConfig);
+      let analytics = null;
+      try {
+        analytics = getAnalytics(app);
+      } catch {
+        analytics = null;
+      }
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      function pseudoEmailFromUsername(username) {
+        const u = (username || '').toString().trim().toLowerCase().replace(/^@/, '');
+        if (!u) return '';
+        // Важно: сейчас в твоём UI нет поля email, поэтому делаем служебный email.
+        // Если добавишь поле email — передавай его в firebaseSignUp().
+        return `${u}@flux.local`;
+      }
+
+      async function firebaseSignUp(username, password, email) {
+        const uname = (username || '').toString().trim().toLowerCase().replace(/^@/, '');
+        const pass = (password || '').toString();
+        const em = (email || '').toString().trim() || pseudoEmailFromUsername(uname);
+        if (!uname) throw new Error('username_required');
+        if (!pass) throw new Error('password_required');
+        if (!em) throw new Error('email_required');
+
+        const cred = await createUserWithEmailAndPassword(auth, em, pass);
+
+await setDoc(doc(db, "users", cred.user.uid), {
+  username: uname.trim().toLowerCase(), // 🔥 ВАЖНО
+  email: em.toLowerCase(),
+  createdAt: serverTimestamp(),
+});
+
+return cred;
+
+      }
+      const search = searchValue.trim().toLowerCase();
+
+const q = query(
+  collection(db, "users"),
+  where("username", "==", search)
+);
+
+        const snap = await getDocs(collection(db, "users"));
+snap.forEach(d => {
+  console.log(d.data().username);
+});
+
+
+      window.FIREBASE_APP = app;
+      window.FIREBASE_ANALYTICS = analytics;
+      window.FIREBASE_AUTH = auth;
+      window.FIREBASE_DB = db;
+      window.firebaseSignUp = firebaseSignUp;
+      window.firebaseFindUserByUsername = firebaseFindUserByUsername;
+    </script>
+    <script src="ui.js"></script>
+    <script src="auth.js"></script>
+</body>
+</html>
